@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "5620fdf8-2460-4b1f-ad56-19fa0f465540",
     "name": "Spiritwolf API",
-    "description": "Backend API requests. Register and verify the emailed code before password login. Onboarding GET, create, and edit requests require the signed-in user's session. The frontend collects all onboarding fields and submits them together once. Password login does not create accounts. Use the saved Bearer token or session cookie for protected requests.",
+    "description": "Atlas backend API collection. Recommended test sequence: Health Check -> Register -> Verify Email -> Get Onboarding Status -> Submit Onboarding -> Create Analysis -> Analysis History. Verify the email using the code received by SMTP. The Verify Email and Login requests automatically save the session token as authToken. Protected requests use this token. Analysis requires completed onboarding and a configured AI provider. For local development, Gemini can be configured through AI_API_KEY, AI_BASE_URL, and AI_MODEL in backend/.env. Never commit environment secrets.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -341,7 +341,7 @@
               }
             },
             "url": "{{baseUrl}}/api/analysis",
-            "description": "Requires a session, completed onboarding, and a configured backend AI_API_KEY. The saved onboarding profile is automatically included in the analysis context. If onboarding is incomplete, returns 409. Expected: 201 {\"analysis\":{\"id\":\"...\",\"decision\":\"...\",\"report\":{\"executiveSummary\":\"...\",\"recommendation\":\"...\",\"confidence\":\"low|medium|high\",\"keyConsiderations\":[\"...\"],\"nextSteps\":[\"...\"],\"assumptions\":[\"...\"],\"risks\":[\"...\"]},\"createdAt\":\"...\"}}."
+            "description": "Generates and saves an Atlas decision report. Requires a valid session, completed onboarding, and configured AI_API_KEY, AI_BASE_URL, and AI_MODEL. The backend automatically includes the onboarding profile as business context. Success: 201 Created with analysis ID, decision, structured report (executiveSummary, recommendation, confidence, keyConsiderations, nextSteps, assumptions, risks), and createdAt. Incomplete onboarding returns 409. AI provider errors may return 502, 503, or 504."
           },
           "response": []
         },
@@ -360,7 +360,8 @@
           },
           "response": []
         }
-      ]
+      ],
+      "description": "Atlas decision-analysis endpoints. Complete registration, email verification, and onboarding before creating an analysis. POST /api/analysis uses Gemini for development, includes the signed-in account profile, generates a structured decision report, and saves it in PostgreSQL. GET /api/analysis/history retrieves the latest saved reports."
     },
     {
       "name": "Files",
