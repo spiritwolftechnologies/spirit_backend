@@ -11,11 +11,21 @@ const REPORT_SCHEMA = `{
   "risks": ["..."]
 }`;
 
-async function requestAnalysis({ decision, details, context, externalResearch }) {
+async function requestAnalysis({
+  decision,
+  details,
+  context,
+  externalResearch,
+}) {
   if (!process.env.AI_API_KEY) {
-    throw new AppError(503, "AI analysis is not configured. Set AI_API_KEY on the backend.");
+    throw new AppError(
+      503,
+      "AI analysis is not configured. Set AI_API_KEY on the backend.",
+    );
   }
-  const baseUrl = (process.env.AI_BASE_URL || "https://api.openai.com/v1").replace(/\/+$/, "");
+  const baseUrl = (
+    process.env.AI_BASE_URL || "https://api.openai.com/v1"
+  ).replace(/\/+$/, "");
   const endpoint = baseUrl.endsWith("/chat/completions")
     ? baseUrl
     : `${baseUrl}/chat/completions`;
@@ -33,7 +43,9 @@ async function requestAnalysis({ decision, details, context, externalResearch })
     `Decision: ${decision}`,
     details ? `Additional details: ${details}` : "",
     context ? `Attached context:\n${context}` : "",
-  ].filter(Boolean).join("\n\n");
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 
   let response;
   try {
@@ -64,12 +76,22 @@ async function requestAnalysis({ decision, details, context, externalResearch })
   }
 
   if (!response.ok) {
+    const status = response.status;
+
+    // Log provider details internally, but never expose them to API clients.
     const body = await response.text();
-    console.error("AI provider returned an error:", response.status, body.slice(0, 1000));
+    console.error(
+      "AI provider returned an error:",
+      status,
+      body.slice(0, 1000),
+    );
+
+    const isTemporaryFailure = status === 429 || status >= 500;
+
     throw new AppError(
-      response.status === 429 ? 503 : 502,
-      response.status === 429
-        ? "The AI provider is busy. Please try again shortly."
+      isTemporaryFailure ? 503 : 502,
+      isTemporaryFailure
+        ? "The AI provider is temporarily unavailable. Please try again shortly."
         : "The AI provider could not complete this analysis.",
     );
   }
@@ -82,10 +104,20 @@ async function requestAnalysis({ decision, details, context, externalResearch })
   }
 
   const choice = payload?.choices?.[0];
-  if (!choice || choice.finish_reason === "length" || choice.finish_reason === "content_filter") {
-    throw new AppError(502, "The AI provider returned an incomplete response. Please try again.");
+  if (
+    !choice ||
+    choice.finish_reason === "length" ||
+    choice.finish_reason === "content_filter"
+  ) {
+    throw new AppError(
+      502,
+      "The AI provider returned an incomplete response. Please try again.",
+    );
   }
-  if (typeof choice.message?.content !== "string" || !choice.message.content.trim()) {
+  if (
+    typeof choice.message?.content !== "string" ||
+    !choice.message.content.trim()
+  ) {
     throw new AppError(502, "The AI provider returned an empty response.");
   }
 

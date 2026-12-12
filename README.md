@@ -2,23 +2,72 @@
 
 ## Run locally
 
-1. Create a PostgreSQL database.
-2. Copy `.env.example` to `.env` and set `DATABASE_URL`, the SMTP settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, and `SMTP_FROM`), and `AI_API_KEY`. For port `465`, set `SMTP_SECURE=true`; for `587`, use `SMTP_SECURE=false`. To enable Google sign-in, set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_CALLBACK_URL`, and add the callback URL to the Google OAuth client's authorized redirect URIs. `AI_BASE_URL` and `AI_MODEL` can point at an OpenAI-compatible chat-completions provider.
-3. Install dependencies, generate the Prisma Client, and push the schema:
+### Prerequisites
 
-   ```bash
-   npm install
-   npm run prisma:generate
-   npm run prisma:push
-   ```
+- Node.js and npm
+- PostgreSQL database (local PostgreSQL or [Neon](https://neon.tech/))
+- Gemini API key for AI-powered analysis
+- SMTP credentials for email verification (optional for other API development)
 
-4. Start the API:
+### Environment setup
 
-   ```bash
-   npm run dev
-   ```
+1. Navigate to the `backend` directory.
+2. Copy `.env.example` to `.env`.
+3. Configure the environment variables:
 
-The Prisma schema is in `prisma/schema.prisma`. The API listens on port `4000` by default. Set `PORT` or `FRONTEND_ORIGIN` as needed. Add the provider's SSL parameters to `DATABASE_URL` when hosted PostgreSQL requires TLS.
+| Variable                                    | Description                             |
+| ------------------------------------------- | --------------------------------------- |
+| `DATABASE_URL`                              | PostgreSQL or Neon connection string    |
+| `AI_API_KEY`                                | Gemini API key                          |
+| `AI_BASE_URL`                               | Gemini OpenAI-compatible endpoint       |
+| `AI_MODEL`                                  | Gemini model name                       |
+| `AI_TIMEOUT_MS`                             | AI request timeout in milliseconds      |
+| `FRONTEND_ORIGIN`                           | Frontend origin for CORS                |
+| `SMTP_*`                                    | SMTP credentials for email verification |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth credentials                |
+
+**Gemini configuration example:**
+
+```env
+AI_API_KEY=your_gemini_api_key
+AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
+AI_MODEL=gemini-3.5-flash-lite
+AI_TIMEOUT_MS=45000
+```
+
+You can use another compatible AI provider by changing `AI_BASE_URL`, `AI_MODEL`, and `AI_API_KEY`.
+
+For Neon, use the connection string provided by your Neon project. Keep credentials private and never commit `.env`.
+
+For SMTP, use port `465` with `SMTP_SECURE=true`, or port `587` with `SMTP_SECURE=false`.
+
+### Install and initialize
+
+From the `backend` directory:
+
+```bash
+npm install
+npm run prisma:generate
+npm run prisma:push
+```
+
+### Start the development server
+
+```bash
+npm run dev
+```
+
+The API listens on port `4000` by default. Configure `PORT` and `FRONTEND_ORIGIN` in `.env` if needed.
+
+The Prisma schema is located at `backend/prisma/schema.prisma`.
+
+### Run tests
+
+```bash
+npm test
+```
+
+The test suite includes API utility and AI-provider error-handling tests.
 
 ## Postman
 
@@ -293,7 +342,9 @@ Generate and save a decision report. Requires a session and a configured `AI_API
       "confidence": "medium",
       "keyConsiderations": ["Validate customer demand during the pilot."],
       "nextSteps": ["Define success metrics before the pilot begins."],
-      "assumptions": ["The retention figure reflects the current customer base."],
+      "assumptions": [
+        "The retention figure reflects the current customer base."
+      ],
       "risks": ["Pilot results may not represent broader demand."]
     },
     "createdAt": "2026-01-01T12:00:00.000Z"
