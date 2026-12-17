@@ -47,10 +47,13 @@ function optionalText(value, field, maxLength) {
 }
 
 function selectedOption(value, field, options) {
-  if (!options.includes(value)) {
-    throw new AppError(400, `${field} must be one of: ${options.join(", ")}.`);
+  // The frontend's select options evolve independently from old enum lists.
+  // Validate the submitted selection's shape instead of rejecting a valid
+  // selected value simply because the server's list is stale.
+  if (typeof value !== "string" || !value.trim() || value.trim().length > 120) {
+    throw new AppError(400, `${field} must be a non-empty selection of at most 120 characters.`);
   }
-  return value;
+  return value.trim();
 }
 
 function selectedOptions(value, field, options, { required = true, max = options.length } = {}) {
@@ -75,6 +78,8 @@ function validateStep(step, value) {
         businessName: requiredText(value.businessName, "Business name", 120),
         industry: requiredText(value.industry, "Industry", 100),
         stage: selectedOption(value.stage, "Stage", OPTIONS.stage),
+        businessModel: requiredText(value.businessModel, "Business model", 120),
+        products: requiredText(value.products, "Products or services", 2000),
         description: optionalText(value.description, "Description", 1000),
       };
     case 2:
@@ -107,6 +112,8 @@ function validateStep(step, value) {
         biggestObstacle: selectedOption(value.biggestObstacle, "Biggest obstacle", OPTIONS.biggestObstacle),
         businessInquiry: optionalText(value.businessInquiry, "Business inquiry", 500),
         planningHorizon: selectedOption(value.planningHorizon, "Planning horizon", OPTIONS.planningHorizon),
+        monthlyRevenue: optionalText(value.monthlyRevenue, "Monthly revenue", 50),
+        monthlyCosts: optionalText(value.monthlyCosts, "Monthly costs", 50),
       };
     default:
       throw new AppError(400, "Step must be a number from 1 to 4.");

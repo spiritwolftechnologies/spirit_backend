@@ -9,15 +9,22 @@ datasource db {
 }
 
 model User {
-  id           String     @id @default(uuid()) @db.Text
-  name         String     @db.VarChar(120)
-  email        String     @unique @db.VarChar(320)
-  passwordHash String?    @map("password_hash") @db.Text
-  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
-  sessions     Session[]
-  analyses     Analysis[]
-  oauthAccounts OAuthAccount[]
-  onboarding   OnboardingProfile?
+  id               String              @id @default(uuid()) @db.Text
+  name             String              @db.VarChar(120)
+  email            String              @unique @db.VarChar(320)
+  passwordHash     String?             @map("password_hash") @db.Text
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  sessions         Session[]
+  analyses         Analysis[]
+  oauthAccounts    OAuthAccount[]
+  onboarding       OnboardingProfile[]
+  ownedWorkspaces  Workspace[]         @relation("WorkspaceOwner")
+  memberships      WorkspaceMember[]
+  createdDecisions Decision[]          @relation("DecisionCreator")
+  assignedTasks    DecisionTask[]      @relation("TaskAssignee")
+  activityEvents   ActivityEvent[]
+  notifications    Notification[]
+  passwordResetTokens PasswordResetToken[]
 
   @@map("users")
 }
@@ -58,28 +65,216 @@ model Session {
   @@map("sessions")
 }
 
-model Analysis {
-  id        String   @id @default(uuid()) @db.Text
+model PasswordResetToken {
+  tokenHash String   @id @map("token_hash") @db.Text
   userId    String   @map("user_id") @db.Text
-  decision  String   @db.VarChar(500)
-  report    Json     @db.JsonB
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([userId, expiresAt])
+  @@map("password_reset_tokens")
+}
+
+model Analysis {
+  id          String     @id @default(uuid()) @db.Text
+  userId      String     @map("user_id") @db.Text
+  decision    String     @db.VarChar(500)
+  report      Json       @db.JsonB
+  workspaceId String?    @map("workspace_id") @db.Text
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
   @@index([userId, createdAt(sort: Desc)], map: "analyses_user_created_idx")
+  @@index([workspaceId, createdAt(sort: Desc)], map: "analyses_workspace_created_idx")
   @@map("analyses")
 }
 
 model OnboardingProfile {
-  userId      String    @id @map("user_id") @db.Text
-  step1       Json?     @db.JsonB
-  step2       Json?     @db.JsonB
-  step3       Json?     @db.JsonB
-  step4       Json?     @db.JsonB
+  id          String     @id @default(uuid()) @db.Text
+  userId      String     @map("user_id") @db.Text
+  step1       Json?      @db.JsonB
+  step2       Json?      @db.JsonB
+  step3       Json?      @db.JsonB
+  step4       Json?      @db.JsonB
+  completedAt DateTime?  @map("completed_at") @db.Timestamptz(6)
+  workspaceId String?    @unique @map("workspace_id") @db.Text
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("onboarding_profiles")
+}
+
+model Workspace {
+  id            String              @id @default(uuid()) @db.Text
+  name          String              @db.VarChar(120)
+  ownerId       String              @map("owner_id") @db.Text
+  status        String              @default("active") @db.VarChar(20)
+  profile       Json?               @db.JsonB
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  owner         User                @relation("WorkspaceOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members       WorkspaceMember[]
+  roles         WorkspaceRole[]
+  onboarding    OnboardingProfile?
+  analyses      Analysis[]
+  decisions     Decision[]
+  documents     KnowledgeDocument[]
+  activity      ActivityEvent[]
+  notifications Notification[]
+
+  @@index([ownerId, status])
+  @@map("workspaces")
+}
+
+model WorkspaceRole {
+  id          String            @id @default(uuid()) @db.Text
+  workspaceId String            @map("workspace_id") @db.Text
+  name        String            @db.VarChar(80)
+  system      Boolean           @default(false)
+  permissions Json              @db.JsonB
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  members     WorkspaceMember[]
+
+  @@unique([workspaceId, name])
+  @@map("workspace_roles")
+}
+
+model WorkspaceMember {
+  workspaceId String        @map("workspace_id") @db.Text
+  userId      String        @map("user_id") @db.Text
+  roleId      String        @map("role_id") @db.Text
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role        WorkspaceRole @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@id([workspaceId, userId])
+  @@index([userId])
+  @@map("workspace_members")
+}
+
+model Decision {
+  id              String               @id @default(uuid()) @db.Text
+  workspaceId     String               @map("workspace_id") @db.Text
+  createdById     String               @map("created_by_id") @db.Text
+  title           String               @db.VarChar(500)
+  problem         String               @db.Text
+  context         String               @default("") @db.Text
+  alternatives    Json                 @default("[]") @db.JsonB
+  recommendation  String               @default("") @db.Text
+  approver        String?              @db.Text
+  assumptions     Json                 @default("[]") @db.JsonB
+  risks           Json                 @default("[]") @db.JsonB
+  status          String               @default("draft") @db.VarChar(30)
+  currentStage    Int                  @default(1) @map("current_stage")
+  expectedOutcome Json?                @map("expected_outcome") @db.JsonB
+  actualOutcome   Json?                @map("actual_outcome") @db.JsonB
+  dueAt           DateTime?            @map("due_at") @db.Timestamptz(6)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  workspace       Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  creator         User                 @relation("DecisionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  trail           DecisionTrailEntry[]
+  tasks           DecisionTask[]
+  evidence        DecisionEvidence[]
+
+  @@index([workspaceId, status, updatedAt(sort: Desc)])
+  @@map("decisions")
+}
+
+model DecisionTrailEntry {
+  id         String   @id @default(uuid()) @db.Text
+  decisionId String   @map("decision_id") @db.Text
+  stage      Int
+  status     String   @db.VarChar(30)
+  summary    String   @db.Text
+  evidence   Json     @default("[]") @db.JsonB
+  actorId    String   @map("actor_id") @db.Text
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  decision   Decision @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+
+  @@index([decisionId, createdAt])
+  @@map("decision_trail_entries")
+}
+
+model DecisionTask {
+  id          String    @id @default(uuid()) @db.Text
+  decisionId  String    @map("decision_id") @db.Text
+  ownerId     String?   @map("owner_id") @db.Text
+  title       String    @db.VarChar(300)
+  description String    @default("") @db.Text
+  status      String    @default("todo") @db.VarChar(20)
+  dueAt       DateTime? @map("due_at") @db.Timestamptz(6)
   completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  decision    Decision  @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+  owner       User?     @relation("TaskAssignee", fields: [ownerId], references: [id], onDelete: SetNull)
 
-  @@map("onboarding_profiles")
+  @@index([ownerId, status, dueAt])
+  @@map("decision_tasks")
+}
+
+model DecisionEvidence {
+  id         String    @id @default(uuid()) @db.Text
+  decisionId String    @map("decision_id") @db.Text
+  kind       String    @db.VarChar(30)
+  title      String    @db.VarChar(300)
+  url        String?   @db.Text
+  excerpt    String    @default("") @db.Text
+  sourceDate DateTime? @map("source_date") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  decision   Decision  @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+
+  @@map("decision_evidence")
+}
+
+model KnowledgeDocument {
+  id            String    @id @default(uuid()) @db.Text
+  workspaceId   String    @map("workspace_id") @db.Text
+  uploadedBy    String    @map("uploaded_by") @db.Text
+  fileName      String    @map("file_name") @db.VarChar(255)
+  mimeType      String    @map("mime_type") @db.VarChar(120)
+  extractedText String    @map("extracted_text") @db.Text
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt(sort: Desc)])
+  @@map("knowledge_documents")
+}
+
+model ActivityEvent {
+  id          String    @id @default(uuid()) @db.Text
+  workspaceId String    @map("workspace_id") @db.Text
+  actorId     String    @map("actor_id") @db.Text
+  action      String    @db.VarChar(100)
+  entityType  String    @map("entity_type") @db.VarChar(80)
+  entityId    String    @map("entity_id") @db.Text
+  metadata    Json      @default("{}") @db.JsonB
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actor       User      @relation(fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt(sort: Desc)])
+  @@map("activity_events")
+}
+
+model Notification {
+  id          String    @id @default(uuid()) @db.Text
+  userId      String    @map("user_id") @db.Text
+  workspaceId String    @map("workspace_id") @db.Text
+  title       String    @db.VarChar(200)
+  message     String    @db.Text
+  readAt      DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, userId, readAt, createdAt(sort: Desc)])
+  @@map("notifications")
 }

@@ -3,6 +3,7 @@ const { prisma } = require("../db/pool");
 const { requireUser } = require("../middleware/requireUser");
 const { AppError } = require("../utils/appError");
 const { validateOnboarding } = require("../utils/onboarding");
+const { requireWorkspace, requireModule } = require("../middleware/workspaceAccess");
 
 const router = express.Router();
 const PROFILE_SELECT = {
@@ -28,12 +29,12 @@ function formatOnboarding(profile) {
   };
 }
 
-router.use(requireUser);
+router.use(requireUser, requireWorkspace, requireModule("business-profile"));
 
 router.get("/", async (request, response, next) => {
   try {
     const profile = await prisma.onboardingProfile.findUnique({
-      where: { userId: request.user.id },
+      where: { workspaceId: request.workspace.id },
       select: PROFILE_SELECT,
     });
     response.json(formatOnboarding(profile));
@@ -49,15 +50,16 @@ router.post("/", async (request, response, next) => {
     let profile;
     try {
       profile = await prisma.onboardingProfile.create({
-        data: { userId: request.user.id, ...data, completedAt },
+        data: { userId: request.user.id, workspaceId: request.workspace.id, ...data, completedAt },
         select: PROFILE_SELECT,
       });
     } catch (error) {
       if (error.code === "P2002") {
-        throw new AppError(409, "Onboarding already exists. Use PUT /api/onboarding to edit it.");
+        throw new AppError(409, "This workspace already has an onboarding profile. Use PUT /api/onboarding to edit it.");
       }
       throw error;
     }
+    await prisma.workspace.update({ where: { id: request.workspace.id }, data: { profile: { ...data.step1, ...data.step2, ...data.step3, ...data.step4 } } });
     response.json({
       ...formatOnboarding(profile),
       next: "analysis",
@@ -73,16 +75,17 @@ router.put("/", async (request, response, next) => {
     let profile;
     try {
       profile = await prisma.onboardingProfile.update({
-        where: { userId: request.user.id },
+        where: { workspaceId: request.workspace.id },
         data: { ...data, completedAt: new Date() },
         select: PROFILE_SELECT,
       });
     } catch (error) {
       if (error.code === "P2025") {
-        throw new AppError(404, "No onboarding profile exists yet. Submit it with POST /api/onboarding first.");
+        throw new AppError(404, "No onboarding profile exists for this workspace. Submit it with POST /api/onboarding first.");
       }
       throw error;
     }
+    await prisma.workspace.update({ where: { id: request.workspace.id }, data: { profile: { ...data.step1, ...data.step2, ...data.step3, ...data.step4 } } });
     response.json({
       ...formatOnboarding(profile),
       next: "analysis",

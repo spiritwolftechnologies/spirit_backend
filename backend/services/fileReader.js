@@ -1,9 +1,10 @@
 const path = require("node:path");
 const ExcelJS = require("exceljs");
 const pdfParse = require("pdf-parse");
+const JSZip = require("jszip");
 const { AppError } = require("../utils/appError");
 
-const SUPPORTED_EXTENSIONS = new Set([".txt", ".csv", ".md", ".pdf", ".xlsx"]);
+const SUPPORTED_EXTENSIONS = new Set([".txt", ".csv", ".md", ".pdf", ".docx", ".xlsx"]);
 const MAX_EXTRACTED_CHARS = 50_000;
 
 async function readUploadedFile(file) {
@@ -12,7 +13,7 @@ async function readUploadedFile(file) {
   }
   const extension = path.extname(file.originalname).toLowerCase();
   if (!SUPPORTED_EXTENSIONS.has(extension)) {
-    throw new AppError(415, "Supported files are .txt, .csv, .md, .pdf, and .xlsx.");
+    throw new AppError(415, "Supported files are .txt, .csv, .md, .pdf, .docx, and .xlsx.");
   }
   if (file.size === 0) throw new AppError(400, "The selected file is empty.");
 
@@ -23,6 +24,16 @@ async function readUploadedFile(file) {
     } else if (extension === ".pdf") {
       const result = await pdfParse(file.buffer, { max: 100 });
       text = result.text;
+    } else if (extension === ".docx") {
+      const archive = await JSZip.loadAsync(file.buffer);
+      const documentXml = await archive.file("word/document.xml")?.async("string");
+      if (!documentXml) throw new Error("Missing Word document content.");
+      text = documentXml
+        .replace(/<w:tab\b[^>]*\/?\s*>/g, "\t")
+        .replace(/<\/w:p>/g, "\n")
+        .replace(/<[^>]+>/g, "")
+        .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+        .replace(/&quot;/g, '"').replace(/&apos;/g, "'");
     } else {
       const workbook = new ExcelJS.Workbook();
       await workbook.xlsx.load(file.buffer);

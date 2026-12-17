@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "5620fdf8-2460-4b1f-ad56-19fa0f465540",
     "name": "Spiritwolf API",
-    "description": "Atlas backend API collection. Recommended test sequence: Health Check -> Register -> Verify Email -> Get Onboarding Status -> Submit Onboarding -> Create Analysis -> Analysis History. Verify the email using the code received by SMTP. The Verify Email and Login requests automatically save the session token as authToken. Protected requests use this token. Analysis requires completed onboarding and a configured AI provider. For local development, Gemini can be configured through AI_API_KEY, AI_BASE_URL, and AI_MODEL in backend/.env. Never commit environment secrets.",
+    "description": "Spiritwolf API for accounts, workspace isolation/RBAC, business profiles, document intelligence, decision workflows, analysis, notifications, and exports. Recommended: Health -> Register -> Verify Email -> Create Workspace -> List Workspaces (saves workspaceId) -> Submit Onboarding -> explore the workspace folder. Verify email with the SMTP code. Protected workspace requests use authToken and X-Workspace-Id.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -29,6 +29,36 @@
     {
       "key": "authToken",
       "value": ""
+    },
+    {
+      "key": "workspaceId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "decisionId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "memberEmail",
+      "value": "employee@example.com",
+      "type": "string"
+    },
+    {
+      "key": "roleId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "resetToken",
+      "value": "paste-token-from-reset-email",
+      "type": "string"
+    },
+    {
+      "key": "analysisId",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
@@ -234,6 +264,143 @@
             "description": "Google supplies these query parameters and the matching state cookie during the browser sign-in flow. Do not send placeholder values; this request is listed for endpoint reference only."
           },
           "response": []
+        },
+        {
+          "name": "Request password reset",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{testEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/forgot-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "forgot-password"
+              ]
+            },
+            "description": "Sends a single-use reset link when this account exists. Always returns a generic success response to avoid account enumeration."
+          },
+          "response": []
+        },
+        {
+          "name": "Reset password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{resetToken}}\",\n  \"password\": \"ChangeMe123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/reset-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "reset-password"
+              ]
+            },
+            "description": "Consumes the single-use token from the reset email. Tokens expire after 15 minutes and password changes revoke all existing sessions."
+          },
+          "response": []
+        },
+        {
+          "name": "Update profile name",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Taylor Example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Updates the authenticated account display name."
+          },
+          "response": []
+        },
+        {
+          "name": "Revoke other sessions",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/sessions/revoke-others",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "sessions",
+                "revoke-others"
+              ]
+            },
+            "description": "Revokes all sessions except the current authenticated session."
+          },
+          "response": []
         }
       ]
     },
@@ -272,7 +439,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"onboarding\": {\n    \"businessName\": \"Spiritwolf Labs\",\n    \"industry\": \"B2B Cloud Infrastructure & SaaS\",\n    \"stage\": \"Growing\",\n    \"description\": \"We build telemetry pipelines and workflow automation for software teams.\",\n    \"targetCustomerProfile\": \"Mid-market CISOs & Security Directors\",\n    \"customerTypes\": [\"B2B Mid-Market\"],\n    \"geographicMarkets\": [\"North America\"],\n    \"averageDealSize\": \"$45,000\",\n    \"salesMotion\": \"Sales-Assisted\",\n    \"competitors\": [\"Vanta\", \"Drata\"],\n    \"pricingModel\": \"Subscription / SaaS\",\n    \"competitiveMoats\": [\"Proprietary IP\", \"Switching Cost\"],\n    \"pricingFriction\": \"Enterprise prospects request customized security riders before signing.\",\n    \"quarterlyGoals\": [\"Increase Conversion / Win Rate\", \"Reduce Churn\"],\n    \"biggestObstacle\": \"Unclear ICP Definition\",\n    \"businessInquiry\": \"Where should we focus next: enterprise outbound or product-led growth?\",\n    \"planningHorizon\": \"12+ Months\"\n  }\n}",
+              "raw": "{\n  \"onboarding\": {\n    \"businessName\": \"Spiritwolf Labs\",\n    \"industry\": \"B2B Cloud Infrastructure & SaaS\",\n    \"stage\": \"Growing\",\n    \"description\": \"We build telemetry pipelines and workflow automation for software teams.\",\n    \"targetCustomerProfile\": \"Mid-market CISOs & Security Directors\",\n    \"customerTypes\": [\n      \"B2B Mid-Market\"\n    ],\n    \"geographicMarkets\": [\n      \"North America\"\n    ],\n    \"averageDealSize\": \"$45,000\",\n    \"salesMotion\": \"Sales-Assisted\",\n    \"competitors\": [\n      \"Vanta\",\n      \"Drata\"\n    ],\n    \"pricingModel\": \"Subscription / SaaS\",\n    \"competitiveMoats\": [\n      \"Proprietary IP\",\n      \"Switching Cost\"\n    ],\n    \"pricingFriction\": \"Enterprise prospects request customized security riders before signing.\",\n    \"quarterlyGoals\": [\n      \"Increase Conversion / Win Rate\",\n      \"Reduce Churn\"\n    ],\n    \"biggestObstacle\": \"Unclear ICP Definition\",\n    \"businessInquiry\": \"Where should we focus next: enterprise outbound or product-led growth?\",\n    \"planningHorizon\": \"12+ Months\",\n    \"businessModel\": \"B2B\",\n    \"products\": \"Workflow automation and telemetry platform\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -300,7 +467,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"onboarding\": {\n    \"businessName\": \"Spiritwolf Labs\",\n    \"industry\": \"B2B Cybersecurity SaaS\",\n    \"stage\": \"Growing\",\n    \"description\": \"We build telemetry pipelines and workflow automation for software teams.\",\n    \"targetCustomerProfile\": \"Mid-market CISOs & Security Directors\",\n    \"customerTypes\": [\"B2B Mid-Market\"],\n    \"geographicMarkets\": [\"North America\"],\n    \"averageDealSize\": \"$45,000\",\n    \"salesMotion\": \"Sales-Assisted\",\n    \"competitors\": [\"Vanta\", \"Drata\"],\n    \"pricingModel\": \"Subscription / SaaS\",\n    \"competitiveMoats\": [\"Proprietary IP\", \"Switching Cost\"],\n    \"pricingFriction\": \"Enterprise prospects request customized security riders before signing.\",\n    \"quarterlyGoals\": [\"Increase Conversion / Win Rate\", \"Reduce Churn\"],\n    \"biggestObstacle\": \"Unclear ICP Definition\",\n    \"businessInquiry\": \"Where should we focus next: enterprise outbound or product-led growth?\",\n    \"planningHorizon\": \"12+ Months\"\n  }\n}",
+              "raw": "{\n  \"onboarding\": {\n    \"businessName\": \"Spiritwolf Labs\",\n    \"industry\": \"B2B Cybersecurity SaaS\",\n    \"stage\": \"Growing\",\n    \"description\": \"We build telemetry pipelines and workflow automation for software teams.\",\n    \"targetCustomerProfile\": \"Mid-market CISOs & Security Directors\",\n    \"customerTypes\": [\n      \"B2B Mid-Market\"\n    ],\n    \"geographicMarkets\": [\n      \"North America\"\n    ],\n    \"averageDealSize\": \"$45,000\",\n    \"salesMotion\": \"Sales-Assisted\",\n    \"competitors\": [\n      \"Vanta\",\n      \"Drata\"\n    ],\n    \"pricingModel\": \"Subscription / SaaS\",\n    \"competitiveMoats\": [\n      \"Proprietary IP\",\n      \"Switching Cost\"\n    ],\n    \"pricingFriction\": \"Enterprise prospects request customized security riders before signing.\",\n    \"quarterlyGoals\": [\n      \"Increase Conversion / Win Rate\",\n      \"Reduce Churn\"\n    ],\n    \"biggestObstacle\": \"Unclear ICP Definition\",\n    \"businessInquiry\": \"Where should we focus next: enterprise outbound or product-led growth?\",\n    \"planningHorizon\": \"12+ Months\",\n    \"businessModel\": \"B2B\",\n    \"products\": \"Workflow automation and telemetry platform\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -341,7 +508,35 @@
               }
             },
             "url": "{{baseUrl}}/api/analysis",
-            "description": "Generates and saves an Atlas decision report. Requires a valid session, completed onboarding, and configured AI_API_KEY, AI_BASE_URL, and AI_MODEL. The backend automatically includes the onboarding profile as business context. Success: 201 Created with analysis ID, decision, structured report (executiveSummary, recommendation, confidence, keyConsiderations, nextSteps, assumptions, risks), and createdAt. Incomplete onboarding returns 409. AI provider errors may return 502, 503, or 504."
+            "description": "Generates and saves an Atlas decision report. Requires a valid session, completed onboarding, and configured AI_API_KEY, AI_BASE_URL, and AI_MODEL. The backend automatically includes the onboarding profile as business context. Set externalResearch=true to search the web (requires TAVILY_API_KEY); source links and excerpts are returned in report.sources. Success: 201 Created. Incomplete onboarding returns 409. Provider errors may return 502, 503, or 504."
+          },
+          "response": []
+        },
+        {
+          "name": "Create analysis with external research",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"Should we launch the new subscription plan?\",\n  \"details\": \"We are considering a three-month pilot before a full launch.\",\n  \"context\": \"Current retention is 84%; the plan is still being validated.\",\n  \"externalResearch\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/analysis",
+            "description": "Generates and saves an Atlas decision report. Requires a valid session, completed onboarding, and configured AI_API_KEY, AI_BASE_URL, and AI_MODEL. The backend automatically includes the onboarding profile as business context. Success: 201 Created with analysis ID, decision, structured report (executiveSummary, recommendation, confidence, keyConsiderations, nextSteps, assumptions, risks), and createdAt. Incomplete onboarding returns 409. AI provider errors may return 502, 503, or 504. External research requires TAVILY_API_KEY and returns source links in report.sources."
           },
           "response": []
         },
@@ -359,9 +554,35 @@
             "description": "Requires a session. No body. Expected: 200 {\"analyses\":[...]} with up to 50 latest reports."
           },
           "response": []
+        },
+        {
+          "name": "Export analysis PDF",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/pdf"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/analysis/{{analysisId}}/export?format=pdf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "analysis",
+                "{{analysisId}}",
+                "export?format=pdf"
+              ]
+            },
+            "description": "Downloads this workspace analysis as a PDF. Requires the reports module."
+          },
+          "response": []
         }
       ],
-      "description": "Atlas decision-analysis endpoints. Complete registration, email verification, and onboarding before creating an analysis. POST /api/analysis uses Gemini for development, includes the signed-in account profile, generates a structured decision report, and saves it in PostgreSQL. GET /api/analysis/history retrieves the latest saved reports."
+      "description": "Workspace-scoped decision analysis and history. Requires a valid session, completed onboarding in the selected workspace, and configured AI credentials. externalResearch=true additionally requires TAVILY_API_KEY."
     },
     {
       "name": "Files",
@@ -388,6 +609,525 @@
             },
             "url": "{{baseUrl}}/api/files/read",
             "description": "Requires a session. Select a local .txt, .csv, .md, .pdf, or .xlsx file for the file form field. Do not set Content-Type manually; Postman adds the multipart boundary. Expected: 200 {\"fileName\":\"notes.txt\",\"text\":\"...\",\"characters\":123}."
+          },
+          "response": []
+        },
+        {
+          "name": "Upload and index workspace document",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/api/files/documents",
+            "description": "Stores extracted document text in the active workspace knowledge base for workspace-scoped search and analysis evidence. Supported .txt, .csv, .md, .pdf, .docx, .xlsx files, up to 10 MB."
+          },
+          "response": []
+        },
+        {
+          "name": "Search workspace documents",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/files/documents/search?q=revenue",
+            "description": "Searches extracted documents in the active workspace and returns matching evidence excerpts."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Workspaces and command centre",
+      "description": "Create a workspace, then run List workspaces to save workspaceId before calling workspace-scoped requests.",
+      "item": [
+        {
+          "name": "Create workspace",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Spiritwolf Strategy\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/workspaces",
+            "description": "Creates an isolated workspace and built-in admin, manager, employee, and intern roles."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) pm.collectionVariables.set(workspaceId, pm.response.json().workspace.id);"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "List workspaces",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/workspaces",
+            "description": "Lists workspaces where the signed-in user is a member."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const list = pm.response.json().workspaces; if (list.length) pm.collectionVariables.set(workspaceId, list[0].id);"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Dashboard",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/dashboard",
+            "description": "Workspace command-centre metrics, overdue tasks, pending approvals, risks, notifications, and activity."
+          },
+          "response": []
+        },
+        {
+          "name": "Create decision",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Evaluate enterprise launch\",\n  \"problem\": \"Determine whether enterprise sales is the right next growth investment.\",\n  \"context\": \"Current onboarding data and workspace documents are available.\",\n  \"alternatives\": [\n    \"Hire enterprise sellers\",\n    \"Expand product-led growth\"\n  ],\n  \"recommendation\": \"Compare a controlled pilot against current acquisition economics.\",\n  \"assumptions\": [\n    \"Current pipeline data is representative.\"\n  ],\n  \"risks\": [\n    \"Sales cycle may exceed runway.\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/decisions",
+            "description": "Creates a stage 1 decision trail. Response includes decision ID."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) pm.collectionVariables.set(decisionId, pm.response.json().decision.id);"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Search decisions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/decisions?q=enterprise",
+            "description": "Searches decisions in the active workspace."
+          },
+          "response": []
+        },
+        {
+          "name": "Get decision trail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/decisions/{{decisionId}}",
+            "description": "Returns decision details, ordered stage history, assigned tasks, and evidence."
+          },
+          "response": []
+        },
+        {
+          "name": "Advance decision stage",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stage\": 2,\n  \"summary\": \"Retrieved workspace business context and relevant internal evidence.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/decisions/{{decisionId}}/stage",
+            "description": "Stages must be recorded sequentially from 1 through 6."
+          },
+          "response": []
+        },
+        {
+          "name": "Add decision evidence",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"external\",\n  \"title\": \"Market report\",\n  \"url\": \"https://example.com/report\",\n  \"excerpt\": \"Relevant source evidence.\",\n  \"sourceDate\": \"2026-01-01T00:00:00.000Z\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/decisions/{{decisionId}}/evidence",
+            "description": "Attaches dated internal or external evidence to a decision."
+          },
+          "response": []
+        },
+        {
+          "name": "Financial scenario model",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"monthlyRevenue\": 100000,\n  \"monthlyCosts\": 70000,\n  \"months\": 12,\n  \"bestGrowthPct\": 8,\n  \"baseGrowthPct\": 4,\n  \"worstGrowthPct\": -2,\n  \"costGrowthPct\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/analysis/scenarios",
+            "description": "Returns best/base/worst monthly financial projections with the formulas and assumptions."
+          },
+          "response": []
+        },
+        {
+          "name": "Decision JSON export",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/decisions/{{decisionId}}/export?format=json",
+            "description": "Exports the complete decision record as structured JSON."
+          },
+          "response": []
+        },
+        {
+          "name": "List workspace roles",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/workspaces/current/roles",
+            "description": "Admin-only. Returns available role modules and built-in/custom roles."
+          },
+          "response": []
+        },
+        {
+          "name": "Create custom role",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Analyst\",\n  \"modules\": [\n    \"dashboard\",\n    \"knowledge-base\",\n    \"analysis\",\n    \"decisions\",\n    \"reports\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/workspaces/current/roles",
+            "description": "Admin-only role CRUD; module names are validated by the backend."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) pm.collectionVariables.set(roleId, pm.response.json().role.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List workspace members",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/workspaces/current/members",
+            "description": "Returns workspace members and their active role; admin and roles with members module can read."
+          },
+          "response": []
+        },
+        {
+          "name": "Assign member role",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{memberEmail}}\",\n  \"roleId\": \"{{roleId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/workspaces/current/members",
+            "description": "Admin-only. The account must already be registered and email-verified."
+          },
+          "response": []
+        },
+        {
+          "name": "Workspace activity",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/workspaces/current/activity",
+            "description": "Returns recent audit/activity events; requires audit module access."
+          },
+          "response": []
+        },
+        {
+          "name": "Workspace notifications",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              },
+              {
+                "key": "X-Workspace-Id",
+                "value": "{{workspaceId}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/workspaces/current/notifications",
+            "description": "Returns the authenticated member’s notifications in this workspace."
+          },
+          "response": []
+        },
+        {
+          "name": "Decision PDF export",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/pdf"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/decisions/{{decisionId}}/export?format=pdf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "decisions",
+                "{{decisionId}}",
+                "export?format=pdf"
+              ]
+            },
+            "description": "Downloads the decision, stage history, tasks, and evidence as a PDF. Requires the reports module."
           },
           "response": []
         }

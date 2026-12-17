@@ -5,6 +5,7 @@ const { prisma } = require("../db/pool");
 const { requireUser, SESSION_COOKIE, getSessionToken } = require("../middleware/requireUser");
 const { AppError } = require("../utils/appError");
 const { sendVerificationEmail } = require("../services/verificationEmail");
+const { sendPasswordResetEmail } = require("../services/passwordResetEmail");
 const {
   generateVerificationCode,
   hashVerificationCode,
@@ -349,6 +350,75 @@ router.post("/logout", async (request, response, next) => {
   }
 });
 
+router.post("/forgot-password", async (request, response, next) => {
+  try {
+    const email = validateEmail(request.body?.email);
+    const user = await prisma.user.findUnique({ where: { email }, select: { id: true, name: true, email: true } });
+    // Return the same result for known and unknown addresses to avoid account enumeration.
+    if (user) {
+      const recent = await prisma.passwordResetToken.findFirst({
+        where: { userId: user.id, createdAt: { gt: new Date(Date.now() - 30_000) } },
+        select: { tokenHash: true },
+      });
+      if (!recent) {
+        const token = crypto.randomBytes(32).toString("base64url");
+        const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+        await prisma.passwordResetToken.deleteMany({ where: { userId: user.id } });
+        await prisma.passwordResetToken.create({
+          data: { tokenHash, userId: user.id, expiresAt: new Date(Date.now() + 15 * 60_000) },
+        });
+        try {
+          await sendPasswordResetEmail(user.email, user.name, token);
+        } catch (error) {
+          await prisma.passwordResetToken.deleteMany({ where: { tokenHash } });
+          throw error;
+        }
+      }
+    }
+    response.json({ message: "If an account exists for that email, a password reset link has been sent." });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/reset-password", async (request, response, next) => {
+  try {
+    const { token, password } = request.body || {};
+    if (typeof token !== "string" || token.length < 20 || token.length > 200) {
+      throw new AppError(400, "The password reset link is invalid or expired. Request a new link.");
+    }
+    if (typeof password !== "string" || password.length < 8 || password.length > 128) {
+      throw new AppError(400, "Password must be between 8 and 128 characters.");
+    }
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    const reset = await prisma.passwordResetToken.findFirst({
+      where: { tokenHash, expiresAt: { gt: new Date() } },
+      select: { userId: true },
+    });
+    if (!reset) throw new AppError(400, "The password reset link is invalid or expired. Request a new link.");
+    const passwordHash = await bcrypt.hash(password, 12);
+    await prisma.$transaction([
+      prisma.user.update({ where: { id: reset.userId }, data: { passwordHash } }),
+      prisma.passwordResetToken.deleteMany({ where: { userId: reset.userId } }),
+      prisma.session.deleteMany({ where: { userId: reset.userId } }),
+    ]);
+    response.json({ message: "Password updated. Please log in with your new password." });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/sessions/revoke-others", requireUser, async (request, response, next) => {
+  try {
+    const result = await prisma.session.deleteMany({
+      where: { userId: request.user.id, tokenHash: { not: request.sessionTokenHash } },
+    });
+    response.json({ revoked: result.count });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get("/google", (request, response) => {
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
     return redirectToLogin(response, "google_not_configured");
@@ -445,6 +515,23 @@ router.get("/google/callback", async (request, response) => {
 
 router.get("/me", requireUser, (request, response) => {
   response.json({ user: request.user });
+});
+
+router.patch("/me", requireUser, async (request, response, next) => {
+  try {
+    const name = request.body?.name;
+    if (typeof name !== "string" || name.trim().length < 2 || name.trim().length > 120) {
+      throw new AppError(400, "Name must be between 2 and 120 characters.");
+    }
+    const user = await prisma.user.update({
+      where: { id: request.user.id },
+      data: { name: name.trim() },
+      select: { id: true, name: true, email: true },
+    });
+    response.json({ user });
+  } catch (error) {
+    next(error);
+  }
 });
 
 module.exports = router;

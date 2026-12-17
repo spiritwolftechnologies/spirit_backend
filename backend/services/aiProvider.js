@@ -8,7 +8,11 @@ const REPORT_SCHEMA = `{
   "keyConsiderations": ["..."],
   "nextSteps": ["..."],
   "assumptions": ["..."],
-  "risks": ["..."]
+  "risks": ["..."],
+  "facts": ["Facts directly supported by supplied evidence"],
+  "calculations": ["Calculation, formula, and input values, or state that none were requested"],
+  "hypotheses": ["Claims that need validation"],
+  "scenarios": {"bestCase":"...", "baseCase":"...", "worstCase":"..."}
 }`;
 
 async function requestAnalysis({
@@ -23,9 +27,10 @@ async function requestAnalysis({
       "AI analysis is not configured. Set AI_API_KEY on the backend.",
     );
   }
-  const baseUrl = (
-    process.env.AI_BASE_URL || "https://api.openai.com/v1"
-  ).replace(/\/+$/, "");
+ const baseUrl = (
+  process.env.AI_BASE_URL ||
+  "https://generativelanguage.googleapis.com/v1beta/openai/"
+).replace(/\/+$/, "");
   const endpoint = baseUrl.endsWith("/chat/completions")
     ? baseUrl
     : `${baseUrl}/chat/completions`;
@@ -33,8 +38,9 @@ async function requestAnalysis({
   const system = [
     "You are Spiritwolf, a careful business decision-support analyst.",
     "Do not fabricate facts, statistics, citations, or source links. Clearly distinguish provided evidence from assumptions.",
+    "Classify statements into facts, calculations, assumptions, and hypotheses. Explain calculation methods and inputs. Provide best, base, and worst-case scenario narratives, and label unsupported inputs as assumptions.",
     externalResearch
-      ? "External research was requested, but you have no browsing tool in this request. State that limitation; do not imply research was performed."
+      ? "Use the supplied external research results as external evidence. Identify which points are supported by those results and do not invent citations or facts. If the results list is empty, state that no sources were found."
       : "Do not perform or claim external research.",
     "Return only a complete JSON object matching this shape exactly:",
     REPORT_SCHEMA,
